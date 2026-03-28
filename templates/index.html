@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SplitPDF — Split PDFs by Chapter</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #232734;
+    --border: #2e3346;
+    --text: #e4e6ef;
+    --text-dim: #8b8fa3;
+    --accent: #6c63ff;
+    --accent-hover: #5a52d5;
+    --accent-glow: rgba(108,99,255,.18);
+    --success: #34d399;
+    --danger: #f87171;
+    --radius: 12px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+  .container { max-width: 800px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    text-align: center;
+    margin-bottom: 6px;
+    letter-spacing: -.02em;
+  }
+  h1 span { color: var(--accent); }
+  .subtitle {
+    text-align: center;
+    color: var(--text-dim);
+    font-size: .95rem;
+    margin-bottom: 36px;
+  }
+
+  /* Card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    margin-bottom: 20px;
+  }
+  .card-title {
+    font-size: .8rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+    font-weight: 600;
+  }
+
+  /* Drop zone */
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    position: relative;
+  }
+  .dropzone:hover, .dropzone.drag-over {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+  .dropzone input { display: none; }
+  .dropzone-icon { font-size: 2.4rem; margin-bottom: 8px; }
+  .dropzone-label { font-size: .95rem; color: var(--text-dim); }
+  .dropzone-label strong { color: var(--accent); }
+  .file-info {
+    margin-top: 12px;
+    font-size: .85rem;
+    color: var(--success);
+    display: none;
+    word-break: break-all;
+  }
+  .file-info.visible { display: block; }
+
+  /* Mode selector */
+  .mode-group { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mode-btn {
+    flex: 1;
+    min-width: 120px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text-dim);
+    font-size: .85rem;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: center;
+    transition: all .15s;
+  }
+  .mode-btn:hover { border-color: var(--accent); color: var(--text); }
+  .mode-btn.active {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+    color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .mode-desc {
+    margin-top: 10px;
+    font-size: .82rem;
+    color: var(--text-dim);
+  }
+
+  /* Ranges input */
+  .ranges-section { display: none; margin-top: 16px; }
+  .ranges-section.visible { display: block; }
+  .ranges-section textarea {
+    width: 100%;
+    min-height: 120px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Menlo', 'Consolas', monospace;
+    font-size: .8rem;
+    padding: 12px;
+    resize: vertical;
+    outline: none;
+  }
+  .ranges-section textarea:focus { border-color: var(--accent); }
+  .ranges-section label {
+    display: block;
+    font-size: .82rem;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+
+  /* Submit button */
+  .submit-btn {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, transform .1s;
+    margin-top: 8px;
+  }
+  .submit-btn:hover:not(:disabled) { background: var(--accent-hover); }
+  .submit-btn:active:not(:disabled) { transform: scale(.99); }
+  .submit-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Progress */
+  .progress-card { display: none; }
+  .progress-card.visible { display: block; }
+  .progress-bar-outer {
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .progress-bar-inner {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 3px;
+    width: 0%;
+    transition: width .4s ease;
+  }
+  .progress-text {
+    font-size: .85rem;
+    color: var(--text-dim);
+    text-align: center;
+  }
+
+  /* Results */
+  .results-card { display: none; }
+  .results-card.visible { display: block; }
+  .results-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .results-stats { font-size: .9rem; color: var(--text-dim); }
+  .results-stats strong { color: var(--text); }
+  .zip-btn {
+    padding: 8px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-size: .82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+    text-decoration: none;
+  }
+  .zip-btn:hover { background: var(--accent); color: #fff; }
+
+  /* Chapter list */
+  .chapter-list { list-style: none; }
+  .chapter-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin-bottom: 4px;
+    transition: background .1s;
+    gap: 12px;
+  }
+  .chapter-item:hover { background: var(--surface2); }
+  .chapter-num {
+    font-size: .75rem;
+    font-weight: 700;
+    color: var(--accent);
+    width: 28px;
+    flex-shrink: 0;
+  }
+  .chapter-info { flex: 1; min-width: 0; }
+  .chapter-title {
+    font-size: .88rem;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chapter-meta { font-size: .75rem; color: var(--text-dim); }
+  .dl-btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: .78rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all .15s;
+    flex-shrink: 0;
+    text-decoration: none;
+  }
+  .dl-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Error */
+  .error-msg {
+    display: none;
+    background: rgba(248,113,113,.1);
+    border: 1px solid rgba(248,113,113,.3);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: .88rem;
+    color: var(--danger);
+    margin-bottom: 16px;
+  }
+  .error-msg.visible { display: block; }
+
+  /* New split */
+  .reset-btn {
+    display: none;
+    margin: 20px auto 0;
+    padding: 10px 28px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: .85rem;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .reset-btn.visible { display: block; }
+  .reset-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Animations */
+  @keyframes pulse { 0%,100%{opacity:.6} 50%{opacity:1} }
+  .pulsing { animation: pulse 1.5s ease-in-out infinite; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Split<span>PDF</span></h1>
+  <p class="subtitle">Upload a PDF and split it into chapters — download individually or as a ZIP.</p>
+
+  <!-- Upload -->
+  <div class="card" id="upload-card">
+    <div class="card-title">1 &mdash; Upload PDF</div>
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="pdf-input" accept=".pdf">
+      <div class="dropzone-icon">&#128196;</div>
+      <div class="dropzone-label">Drag &amp; drop your PDF here, or <strong>browse</strong></div>
+      <div class="file-info" id="file-info"></div>
+    </div>
+  </div>
+
+  <!-- Mode -->
+  <div class="card" id="mode-card">
+    <div class="card-title">2 &mdash; Detection mode</div>
+    <div class="mode-group">
+      <button class="mode-btn active" data-mode="bookmarks">Bookmarks / TOC</button>
+      <button class="mode-btn" data-mode="text">Text Detection</button>
+      <button class="mode-btn" data-mode="ranges">Manual Ranges</button>
+    </div>
+    <div class="mode-desc" id="mode-desc">Uses the PDF's built-in table of contents to find chapter boundaries.</div>
+    <div class="ranges-section" id="ranges-section">
+      <label for="ranges-json">Paste your ranges JSON (1-based inclusive pages):</label>
+      <textarea id="ranges-json" spellcheck="false" placeholder='[
+  { "title": "Chapter 1", "start": 1, "end": 42 },
+  { "title": "Chapter 2", "start": 43, "end": 100 }
+]'></textarea>
+    </div>
+  </div>
+
+  <!-- Submit -->
+  <button class="submit-btn" id="split-btn" disabled>Split PDF</button>
+
+  <!-- Error -->
+  <div class="error-msg" id="error-msg"></div>
+
+  <!-- Progress -->
+  <div class="card progress-card" id="progress-card">
+    <div class="progress-bar-outer">
+      <div class="progress-bar-inner" id="progress-bar"></div>
+    </div>
+    <div class="progress-text pulsing" id="progress-text">Uploading and processing…</div>
+  </div>
+
+  <!-- Results -->
+  <div class="card results-card" id="results-card">
+    <div class="results-header">
+      <div class="results-stats" id="results-stats"></div>
+      <a class="zip-btn" id="zip-btn" href="#">Download All (ZIP)</a>
+    </div>
+    <ul class="chapter-list" id="chapter-list"></ul>
+  </div>
+
+  <button class="reset-btn" id="reset-btn">Split another PDF</button>
+</div>
+
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => document.querySelectorAll(s);
+
+  const dropzone    = $("#dropzone");
+  const fileInput   = $("#pdf-input");
+  const fileInfo    = $("#file-info");
+  const modeBtns    = $$(".mode-btn");
+  const modeDesc    = $("#mode-desc");
+  const rangesSec   = $("#ranges-section");
+  const rangesJson  = $("#ranges-json");
+  const splitBtn    = $("#split-btn");
+  const errorMsg    = $("#error-msg");
+  const progressCard= $("#progress-card");
+  const progressBar = $("#progress-bar");
+  const progressText= $("#progress-text");
+  const resultsCard = $("#results-card");
+  const resultsStats= $("#results-stats");
+  const zipBtn      = $("#zip-btn");
+  const chapterList = $("#chapter-list");
+  const resetBtn    = $("#reset-btn");
+  const uploadCard  = $("#upload-card");
+  const modeCard    = $("#mode-card");
+
+  let selectedFile = null;
+  let currentMode  = "bookmarks";
+  let currentJobId = null;
+
+  const modeDescs = {
+    bookmarks: "Uses the PDF's built-in table of contents to find chapter boundaries.",
+    text: "Scans every page for \"Chapter N\" or \"Part N\" headings using pattern matching.",
+    ranges: "You manually specify each chapter's title and page range in JSON format.",
+  };
+
+  /* ---- Drop zone ---- */
+  dropzone.addEventListener("click", () => fileInput.click());
+  dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("drag-over");
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener("change", () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+
+  function handleFile(f) {
+    if (!f.name.toLowerCase().endsWith(".pdf")) {
+      showError("Please select a PDF file.");
+      return;
+    }
+    selectedFile = f;
+    const sizeMB = (f.size / 1048576).toFixed(1);
+    fileInfo.textContent = `${f.name}  (${sizeMB} MB)`;
+    fileInfo.classList.add("visible");
+    splitBtn.disabled = false;
+    hideError();
+  }
+
+  /* ---- Mode buttons ---- */
+  modeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      modeBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentMode = btn.dataset.mode;
+      modeDesc.textContent = modeDescs[currentMode];
+      rangesSec.classList.toggle("visible", currentMode === "ranges");
+    });
+  });
+
+  /* ---- Split ---- */
+  splitBtn.addEventListener("click", async () => {
+    if (!selectedFile) return;
+    hideError();
+    resultsCard.classList.remove("visible");
+    resetBtn.classList.remove("visible");
+    progressCard.classList.add("visible");
+    progressBar.style.width = "15%";
+    progressText.textContent = "Uploading PDF…";
+    splitBtn.disabled = true;
+
+    const fd = new FormData();
+    fd.append("pdf", selectedFile);
+    fd.append("mode", currentMode);
+    if (currentMode === "ranges") {
+      fd.append("ranges_json", rangesJson.value);
+    }
+
+    try {
+      progressBar.style.width = "40%";
+      progressText.textContent = "Processing — splitting chapters…";
+
+      const resp = await fetch("/api/split", { method: "POST", body: fd });
+      const data = await resp.json();
+
+      if (!resp.ok) {
+        throw new Error(data.error || "Unknown server error.");
+      }
+
+      progressBar.style.width = "100%";
+      progressText.textContent = "Done!";
+      progressText.classList.remove("pulsing");
+
+      currentJobId = data.job_id;
+      showResults(data);
+    } catch (err) {
+      progressCard.classList.remove("visible");
+      showError(err.message);
+      splitBtn.disabled = false;
+    }
+  });
+
+  /* ---- Results ---- */
+  function showResults(data) {
+    setTimeout(() => {
+      progressCard.classList.remove("visible");
+      progressBar.style.width = "0%";
+      progressText.classList.add("pulsing");
+
+      resultsStats.innerHTML = `<strong>${data.total_chapters}</strong> chapters &middot; <strong>${data.total_pages.toLocaleString()}</strong> pages`;
+      zipBtn.href = `/api/download-zip/${data.job_id}`;
+
+      chapterList.innerHTML = "";
+      data.chapters.forEach((ch, i) => {
+        const li = document.createElement("li");
+        li.className = "chapter-item";
+        li.innerHTML = `
+          <div class="chapter-num">${String(i + 1).padStart(2, "0")}</div>
+          <div class="chapter-info">
+            <div class="chapter-title">${escHtml(ch.title)}</div>
+            <div class="chapter-meta">${ch.pages} page${ch.pages !== 1 ? "s" : ""} &middot; pp. ${ch.start}–${ch.end}</div>
+          </div>
+          <a class="dl-btn" href="/api/download/${data.job_id}/${encodeURIComponent(ch.filename)}">Download</a>
+        `;
+        chapterList.appendChild(li);
+      });
+
+      resultsCard.classList.add("visible");
+      resetBtn.classList.add("visible");
+      uploadCard.style.display = "none";
+      modeCard.style.display = "none";
+      splitBtn.style.display = "none";
+    }, 600);
+  }
+
+  /* ---- Reset ---- */
+  resetBtn.addEventListener("click", () => {
+    if (currentJobId) {
+      fetch(`/api/cleanup/${currentJobId}`, { method: "DELETE" }).catch(() => {});
+      currentJobId = null;
+    }
+    selectedFile = null;
+    fileInput.value = "";
+    fileInfo.classList.remove("visible");
+    fileInfo.textContent = "";
+    splitBtn.disabled = true;
+    splitBtn.style.display = "";
+    resultsCard.classList.remove("visible");
+    resetBtn.classList.remove("visible");
+    uploadCard.style.display = "";
+    modeCard.style.display = "";
+    hideError();
+  });
+
+  /* ---- Helpers ---- */
+  function showError(msg) { errorMsg.textContent = msg; errorMsg.classList.add("visible"); }
+  function hideError()    { errorMsg.textContent = ""; errorMsg.classList.remove("visible"); }
+  function escHtml(s) {
+    const d = document.createElement("div");
+    d.textContent = s;
+    return d.innerHTML;
+  }
+})();
+</script>
+</body>
+</html>
